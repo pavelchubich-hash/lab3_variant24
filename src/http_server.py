@@ -276,7 +276,7 @@ def main(config_path: str = config_loader.DEFAULT_CONFIG_PATH) -> None:
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        server.shutdown()
+        return
     finally:
         server.server_close()
 
