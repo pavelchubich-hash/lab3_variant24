@@ -1,5 +1,7 @@
-"""Bottle HTTP API server implementation for Variant 24."""
+"""Bottle HTTP API server with Server-Sent Events for Variant 24."""
 
+import json
+import time
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import (
     WSGIRequestHandler,
@@ -17,13 +19,23 @@ HTTP_NOT_ACCEPTABLE = 406
 HTTP_UNSUPPORTED_MEDIA = 415
 EMPTY_LEN = 0
 XML_MIME = "application/xml"
+SSE_MIME = "text/event-stream"
 STATUS_WAITING = "waiting"
 STATUS_PROCESSING = "processing"
+STATUS_DONE = "done"
+STATUS_ERROR = "error"
+STATUS_NOT_FOUND = "not_found"
+SSE_EVENT_STATUS = "status"
+SSE_EVENT_ERROR = "error"
+SSE_EVENT_TIMEOUT = "timeout"
+DEFAULT_SSE_POLL = 0.05
+DEFAULT_SSE_TIMEOUT = 15.0
 IDX_IP = 2
+IDX_CMD_STATUS = 5
 
 
 class ThreadedWSGIServer(ThreadingMixIn, WSGIServer):
-    """Multi-threaded WSGI server supporting concurrent HTTP requests."""
+    """Multi-threaded WSGI server supporting concurrent HTTP and SSE."""
 
     daemon_threads = True
 
@@ -62,6 +74,17 @@ def check_request_headers(method: str, headers: dict) -> tuple:
     return ()
 
 
+def check_sse_accept(headers: dict) -> tuple:
+    """Validate Accept header for Server-Sent Events stream."""
+    accept_val = headers.get("Accept", "")
+    if SSE_MIME not in accept_val and XML_MIME not in accept_val:
+        body = xml_utils.serialize_error(
+            HTTP_NOT_ACCEPTABLE, "Not Acceptable"
+        )
+        return (HTTP_NOT_ACCEPTABLE, body)
+    return ()
+
+
 def enforce_headers(handler_func):
     """Decorator to enforce mandatory HTTP headers on Bottle route."""
     def wrapper(*args, **kwargs):
@@ -75,6 +98,53 @@ def enforce_headers(handler_func):
         response.content_type = XML_MIME
         return handler_func(*args, **kwargs)
     return wrapper
+
+
+def format_sse_event(event_name: str, payload: dict) -> bytes:
+    """Format single Server-Sent Events frame as UTF-8 bytes."""
+    frame = (
+        "event: "
+        + event_name
+        + "\n"
+        + "data: "
+        + json.dumps(payload)
+        + "\n\n"
+    )
+    return frame.encode("utf-8")
+
+
+def _build_sse_stream(cid: int, store, settings: dict):
+    """Yield SSE frames reflecting command status transitions."""
+    poll_sec = float(
+        settings.get("sse_poll_interval_seconds", DEFAULT_SSE_POLL)
+    )
+    timeout_sec = float(
+        settings.get("sse_timeout_seconds", DEFAULT_SSE_TIMEOUT)
+    )
+    deadline = time.monotonic() + timeout_sec
+    last_status = None
+    while time.monotonic() < deadline:
+        cmd = store.get_command_by_id(cid)
+        if cmd is None:
+            yield format_sse_event(
+                SSE_EVENT_ERROR,
+                {"identifier": cid, "status": STATUS_NOT_FOUND},
+            )
+            return
+        current_status = cmd[IDX_CMD_STATUS]
+        if current_status != last_status:
+            yield format_sse_event(
+                SSE_EVENT_STATUS,
+                {"identifier": cid, "status": current_status},
+            )
+            last_status = current_status
+        if current_status in (STATUS_DONE, STATUS_ERROR):
+            return
+        time.sleep(poll_sec)
+    yield format_sse_event(
+        SSE_EVENT_TIMEOUT,
+        {"identifier": cid, "status": last_status},
+    )
 
 
 def _register_person_routes(app: Bottle, store) -> None:
@@ -107,7 +177,7 @@ def _register_person_routes(app: Bottle, store) -> None:
 
 
 def _register_command_routes(app: Bottle, store) -> None:
-    """Register command storage and lookup API routes."""
+    """Register command storage, SSE stream, and lookup API routes."""
     @app.route("/public/api/command-make/<identifier>", method="PUT")
     @enforce_headers
     def make_command(identifier: str):
@@ -124,6 +194,21 @@ def _register_command_routes(app: Bottle, store) -> None:
         triggered = int(request.query.get("triggered", "0"))
         store.create_command(cid, data, pid, tags, status, triggered)
         return xml_utils.serialize_id_response(cid)
+
+    @app.route("/public/api/command-events/<identifier>", method="GET")
+    def stream_command_events(identifier: str):
+        err = check_sse_accept(dict(request.headers))
+        if len(err) > EMPTY_LEN:
+            err_code, err_body = err
+            response.status = err_code
+            response.content_type = XML_MIME
+            return err_body
+        cid = int(identifier)
+        response.status = HTTP_OK
+        response.content_type = SSE_MIME
+        response.set_header("Cache-Control", "no-cache")
+        settings = app.config.get("app_settings", {})
+        return _build_sse_stream(cid, store, settings)
 
     @app.route("/public/api/command-remove", method="GET")
     @enforce_headers
