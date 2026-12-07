@@ -298,11 +298,8 @@ def _write_e2e_config(cfg_file: str, db_file: str, port: int) -> None:
         json.dump(cfg_data, cfg_f)
 
 
-def test_separate_worker_subprocess_integration(tmp_path):
-    """Verify full end-to-end flow with separate server and worker procs."""
-    port = _find_free_port()
-    cfg_file = str(tmp_path / "e2e_config.json")
-    _write_e2e_config(cfg_file, str(tmp_path / "e2e.db"), port)
+def _start_e2e_processes(cfg_file: str) -> tuple:
+    """Start separate server and worker subprocesses for integration test."""
     srv_cmd = (
         "import sys; sys.path.insert(0, r'"
         + SRC_DIR
@@ -328,6 +325,15 @@ def test_separate_worker_subprocess_integration(tmp_path):
         stderr=subprocess.PIPE,
         text=True,
     )
+    return srv_proc, wrk_proc
+
+
+def test_separate_worker_subprocess_integration(tmp_path):
+    """Verify full end-to-end flow with separate server and worker procs."""
+    port = _find_free_port()
+    cfg_file = str(tmp_path / "e2e_config.json")
+    _write_e2e_config(cfg_file, str(tmp_path / "e2e.db"), port)
+    srv_proc, wrk_proc = _start_e2e_processes(cfg_file)
     try:
         _wait_for_server(port)
         client = HTTPClient(base_url="http://127.0.0.1:" + str(port))

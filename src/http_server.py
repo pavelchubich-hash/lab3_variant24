@@ -177,7 +177,7 @@ def _register_person_routes(app: Bottle, store) -> None:
 
 
 def _register_command_routes(app: Bottle, store) -> None:
-    """Register command storage, SSE stream, and lookup API routes."""
+    """Register command storage and lookup API routes."""
     @app.route("/public/api/command-make/<identifier>", method="PUT")
     @enforce_headers
     def make_command(identifier: str):
@@ -195,6 +195,23 @@ def _register_command_routes(app: Bottle, store) -> None:
         store.create_command(cid, data, pid, tags, status, triggered)
         return xml_utils.serialize_id_response(cid)
 
+    @app.route("/public/api/command-remove", method="GET")
+    @enforce_headers
+    def remove_command():
+        cid = int(request.query.get("identifier", "0"))
+        ok = store.delete_command(cid)
+        return xml_utils.serialize_status_response(ok)
+
+    @app.route("/public/api/command-scan/<person>", method="POST")
+    @enforce_headers
+    def scan_command(person: str):
+        pid = int(person)
+        cmds = store.get_commands_by_person(pid)
+        return xml_utils.serialize_commands(cmds)
+
+
+def _register_sse_routes(app: Bottle, store) -> None:
+    """Register Server-Sent Events streaming endpoint."""
     @app.route("/public/api/command-events/<identifier>", method="GET")
     def stream_command_events(identifier: str):
         err = check_sse_accept(dict(request.headers))
@@ -209,20 +226,6 @@ def _register_command_routes(app: Bottle, store) -> None:
         response.set_header("Cache-Control", "no-cache")
         settings = app.config.get("app_settings", {})
         return _build_sse_stream(cid, store, settings)
-
-    @app.route("/public/api/command-remove", method="GET")
-    @enforce_headers
-    def remove_command():
-        cid = int(request.query.get("identifier", "0"))
-        ok = store.delete_command(cid)
-        return xml_utils.serialize_status_response(ok)
-
-    @app.route("/public/api/command-scan/<person>", method="POST")
-    @enforce_headers
-    def scan_command(person: str):
-        pid = int(person)
-        cmds = store.get_commands_by_person(pid)
-        return xml_utils.serialize_commands(cmds)
 
 
 def _register_report_routes(app: Bottle, store) -> None:
@@ -250,6 +253,7 @@ def create_app(storage=None, config: dict = None) -> Bottle:
     )
     _register_person_routes(app, store)
     _register_command_routes(app, store)
+    _register_sse_routes(app, store)
     _register_report_routes(app, store)
     return app
 

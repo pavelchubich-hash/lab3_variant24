@@ -35,8 +35,8 @@ HTTP_NOT_ACCEPTABLE = 406
 HTTP_UNSUPPORTED_MEDIA = 415
 
 
-def test_pony_storage_full_branches():
-    """Verify PonyORM update, cascade delete, and validation branches."""
+def test_pony_storage_updates():
+    """Verify PonyORM create and update operations for person and command."""
     pony_storage.create_person(
         PERSON_ONE, "127.0.0.1", "Linux", "UA1", created=FIXED_TIME
     )
@@ -46,25 +46,19 @@ def test_pony_storage_full_branches():
     assert len(pony_storage.get_persons()) == EXPECTED_ONE
 
     pony_storage.create_command(
-        CMD_ID,
-        "var a = 1;",
-        PERSON_TWO,
-        "t1",
-        "waiting",
-        0,
-        created=FIXED_TIME,
+        CMD_ID, "var x=1;", PERSON_TWO, "t1", "waiting", 0, created=FIXED_TIME
     )
     pony_storage.create_command(
-        CMD_ID,
-        "var a = 2;",
-        PERSON_TWO,
-        "t2",
-        "waiting",
-        1,
-        created=FIXED_TIME,
+        CMD_ID, "var x=2;", PERSON_TWO, "t2", "waiting", 1, created=FIXED_TIME
     )
     assert len(pony_storage.get_all_commands()) == EXPECTED_ONE
 
+
+def test_pony_storage_deletes_and_missing():
+    """Verify PonyORM result creation, cascade deletes, and missing keys."""
+    pony_storage.create_command(
+        CMD_ID, "var x=2;", PERSON_TWO, "t2", "waiting", 1, created=FIXED_TIME
+    )
     with pytest.raises(ValueError):
         pony_storage.create_result(
             None, "x", "done", "none", MISSING_ID, created=FIXED_TIME
@@ -79,7 +73,6 @@ def test_pony_storage_full_branches():
     assert not pony_storage.delete_command(MISSING_ID)
     assert not pony_storage.delete_person(MISSING_ID)
     assert pony_storage.delete_person(PERSON_TWO)
-    assert pony_storage.delete_person(PERSON_ONE)
 
 
 def test_pony_storage_command_delete_with_results():

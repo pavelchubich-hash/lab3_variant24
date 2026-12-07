@@ -122,8 +122,8 @@ def test_async_client_sse_over_wsgi():
         wrk_thread.join(timeout=2)
 
 
-def test_sse_error_timeout_and_header_validation(monkeypatch):
-    """Verify SSE 406 headers, missing command, timeout, and missing res."""
+def test_sse_header_validation_and_missing():
+    """Verify SSE 406 headers and missing command error handling."""
     cfg = {
         "poll_interval_minutes": SHORT_POLL,
         "task_timeout_seconds": SHORT_TIMEOUT,
@@ -150,6 +150,17 @@ def test_sse_error_timeout_and_header_validation(monkeypatch):
     with pytest.raises(ValueError):
         wsgi_client.wait_for_command_completion(CMD_MISSING)
 
+
+def test_sse_timeout_and_missing_result(monkeypatch):
+    """Verify SSE wait timeout and missing result error handling."""
+    cfg = {
+        "poll_interval_minutes": SHORT_POLL,
+        "task_timeout_seconds": SHORT_TIMEOUT,
+        "sse_poll_interval_seconds": 0.02,
+        "sse_timeout_seconds": 0.06,
+    }
+    app = http_server_mod.create_app(storage=pony_storage, config=cfg)
+    wsgi_client = HTTPClient(app=app)
     wsgi_client.public_api_person_make(PERSON_ID, "127.0.0.1", "Linux", "UA")
     wsgi_client.public_api_command_make(
         CMD_NO_RES, "var x = 1;", PERSON_ID, "t"
