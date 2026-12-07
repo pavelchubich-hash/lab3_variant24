@@ -1,0 +1,9 @@
+{
+  "host": "127.0.0.1",
+  "port": 8024,
+  "db_filename": "lab3.db",
+  "poll_interval_minutes": 0.05,
+  "task_timeout_seconds": 10,
+  "sse_poll_interval_seconds": 0.05,
+  "sse_timeout_seconds": 15
+}
