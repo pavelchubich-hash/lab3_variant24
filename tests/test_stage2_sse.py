@@ -88,6 +88,9 @@ def test_async_client_sse_over_network():
         assert err_res["command_status"] == "error"
         assert err_res["status"] == "error"
         assert "Unclosed block comment" in err_res["exception"]
+
+        full_events = list(client.subscribe_command_events(CMD_OK))
+        assert len(full_events) == ONE_EVENT
     finally:
         _stop_server_and_worker(server, worker)
 
