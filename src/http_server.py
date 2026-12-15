@@ -277,6 +277,13 @@ def main(config_path: str = config_loader.DEFAULT_CONFIG_PATH) -> None:
     pony_storage.init_database(config_loader.resolve_db_path(config))
     app = create_app(storage=pony_storage, config=config)
     server = create_wsgi_server(app, config["host"], int(config["port"]))
+    print(
+        "HTTP server listening on http://"
+        + str(config["host"])
+        + ":"
+        + str(config["port"]),
+        flush=True,
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

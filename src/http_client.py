@@ -27,6 +27,7 @@ STATUS_DONE = "done"
 STATUS_ERROR = "error"
 STATUS_NOT_FOUND = "not_found"
 SSE_EVENT_TIMEOUT = "timeout"
+DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def build_wsgi_env(
@@ -83,7 +84,7 @@ def execute_network_call(
         url = url + "?" + query
     req = urllib.request.Request(url, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req) as resp:
+        with DIRECT_OPENER.open(req) as resp:
             status = resp.status
             resp_headers = dict(resp.getheaders())
             body_text = resp.read().decode("utf-8")
@@ -148,7 +149,7 @@ def stream_network_sse(base_url: str, path: str, headers: dict):
     url = base_url + path
     req = urllib.request.Request(url, method="GET", headers=headers)
     try:
-        with urllib.request.urlopen(req) as resp:
+        with DIRECT_OPENER.open(req) as resp:
             for frame in iter_sse_events(resp):
                 yield frame
     except urllib.error.HTTPError as err:
